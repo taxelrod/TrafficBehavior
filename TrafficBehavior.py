@@ -23,13 +23,19 @@ class DriverList:
 
     rng = rndm.default_rng()
     
-    def __init__(self, nDrivers, avgVelocity, velocitySpread, typeAprob):
+    def __init__(self, nDrivers, roadLength, avgVelocity, velocitySpread, typeAprob):
         self.nDrivers = nDrivers
+        self.roadLength = roadLength
+        self.avgVelocity = avgVelocity
+        self.velocitySpread = velocitySpread
+        self.typeAprob = typeAprob
+        self.time = 0
+        
         self.drivers = []
         self.passTimes = np.zeros((nDrivers, nDrivers)) + np.inf
  
         for i in range(nDrivers):
-            randPosition = 10.0 * self.rng.random()  # km
+            randPosition = roadLength * self.rng.random()  # km
             randVelocity = self.rng.normal(avgVelocity, avgVelocity*velocitySpread)
             if self.rng.random() < typeAprob:
                 self.drivers.append(Driver(randPosition, randVelocity, typeA=True))
@@ -52,29 +58,27 @@ class DriverList:
             self.passTimes = np.where(self.passTimes<0, np.inf, self.passTimes)
             deltaT = np.amin(self.passTimes) * fudge
             firstPass = np.argmin(self.passTimes)
-            (passee, passer) = np.unravel_index(firstPass, self.passTimes.shape)
+            #assert(firstPass >= 0)
+            #print(firstPass)
+            (passer, passee) = np.unravel_index(firstPass, self.passTimes.shape)
             self.drivers[passee].passed = True
             if self.drivers[passee].typeA == True:
                 self.drivers[passee].velocity = self.drivers[passer].velocity
             self.drivers[passer].passer = True
             
             #print(self.passTimes)
-            print(passer, passee)
-            print(self.drivers[passer].position, self.drivers[passee].position)
-            print(self.drivers[passer].velocity, self.drivers[passee].velocity)
-            print(3600.0*deltaT) # sec
+            #print(passer, passee)
+            #print(self.drivers[passer].position, self.drivers[passee].position)
+            #print(self.drivers[passer].velocity, self.drivers[passee].velocity)
+            #print(3600.0*deltaT) # sec
         
         self.deltaT = deltaT
         for i in range(self.nDrivers):
             self.drivers[i].advance(deltaT)
+            self.time += deltaT
 
         self.posVel = self.values()
 
-
-    def wrap(self):
-
-        for i in range(self.nDrivers):
-            self.drivers[i].wrap()
 
     def values(self):
         posVel = np.ndarray((self.nDrivers, 2))
@@ -85,12 +89,10 @@ class DriverList:
 
         return(posVel)
 
-    def sortPosition(self):
-        posVel = self.values()
-        sortIndices = np.argsort(posVel[:,0], descending=True)
-
-        return(sortIndices)
-
+    def wrap(self):
+        for i in range(self.nDrivers):
+            self.drivers[i].position = self.drivers[i].position % self.roadLength
+        
     def plot(self):
         plt.figure()
         for i in range(self.nDrivers):
@@ -107,7 +109,19 @@ class DriverList:
             else:
                 plt.plot([xold,x], [yold,y], 'b.')
 
+    def velHist(self, nbins=20):
+        title = 'N={} V={} Vsigma={} Density={} drivers/km TypeA={} Time={:.2f}'.format(self.nDrivers, self.avgVelocity, self.velocitySpread, self.nDrivers/self.roadLength, self.typeAprob, 3600*self.time)
+        plt.figure()
+        plt.suptitle(title, fontsize='medium')
+        plt.hist(self.posVel[:,1], bins=nbins)
+        plt.show()
 
+    def driveOn(self, nSteps):
+        for i in range(nSteps):
+            self.advance();
+            self.wrap()
+        
+        
         
 
         
