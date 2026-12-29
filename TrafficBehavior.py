@@ -32,7 +32,7 @@ class DriverList:
         self.time = 0
         
         self.drivers = []
-        self.passTimes = np.zeros((nDrivers, nDrivers)) + np.inf
+        self.passTimes = np.zeros(nDrivers)
  
         for i in range(nDrivers):
             randPosition = roadLength * self.rng.random()  # km
@@ -44,33 +44,44 @@ class DriverList:
 
         self.posVel = self.values()
 
-    def advance(self, deltaT=None):
+    def advance(self, prt=False, deltaT=None):
 
         for i in range(self.nDrivers):
             self.drivers[i].passed = False
             self.drivers[i].passer = False
             
         if deltaT is None:
-            fudge = 1.2
-            for i in range(self.nDrivers):
-                for j in range(i+1, self.nDrivers):
-                    self.passTimes[i,j] = (self.posVel[j,0] - self.posVel[i,0])/(self.posVel[i,1] - self.posVel[j,1])
-            self.passTimes = np.where(self.passTimes<0, np.inf, self.passTimes)
-            deltaT = np.amin(self.passTimes) * fudge
-            firstPass = np.argmin(self.passTimes)
-            #assert(firstPass >= 0)
-            #print(firstPass)
-            (passer, passee) = np.unravel_index(firstPass, self.passTimes.shape)
+            fudge1 = 1.2
+            fudge2 = 0.95
+            fudge3 = 1.05
+            xi = np.argsort(self.posVel[:,0])
+            xs = self.posVel[xi, 0]
+            vs = self.posVel[xi, 1]
+
+            for i in range(1,self.nDrivers):
+                    self.passTimes[i] = (xs[i]-xs[i-1])/(vs[i-1]-vs[i])
+            self.passTimes = np.where(self.passTimes<=0, np.inf, self.passTimes)
+            ipass = np.argmin(self.passTimes)
+            deltaT = np.amin(self.passTimes) * fudge1
+            passee = xi[ipass]
+            passer = xi[ipass-1]
+
+            if (prt):
+                print(xi)
+                print(xs)
+                print(vs)
+                print(ipass)
+                print(self.passTimes)
+                print(passer, passee)
+                print(self.drivers[passer].position, self.drivers[passee].position)
+                print(self.drivers[passer].velocity, self.drivers[passee].velocity)
+                print(3600.0*deltaT) # sec
+            
             self.drivers[passee].passed = True
             if self.drivers[passee].typeA == True:
-                self.drivers[passee].velocity = self.drivers[passer].velocity
+                self.drivers[passee].velocity = self.rng.uniform(self.drivers[passee].velocity, self.drivers[passer].velocity)
             self.drivers[passer].passer = True
             
-            #print(self.passTimes)
-            #print(passer, passee)
-            #print(self.drivers[passer].position, self.drivers[passee].position)
-            #print(self.drivers[passer].velocity, self.drivers[passee].velocity)
-            #print(3600.0*deltaT) # sec
         
         self.deltaT = deltaT
         for i in range(self.nDrivers):
